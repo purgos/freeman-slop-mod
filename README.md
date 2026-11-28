@@ -159,7 +159,9 @@ AI assistants: see [`AGENTS.md`](AGENTS.md) for the full style and runtime rules
   All, each sharing a row with the game's Auto Equip, Auto Replenishment, Reward Troops and All Level Up (the game's
   button keeps the left half). They run the game's own action on every squad in turn; Reward All and Level Up All
   show the total cost, only act where the game's button would (rewards: under 100 morale, someone able to fight;
-  level ups: enough exp, under the level cap, one level per click) and stop when the coin runs out.
+  level ups: enough exp, under the level cap, one level per click) and stop when the coin runs out. Group Up All
+  (beside Auto Group Up) fills every squad's empty slots from the unassigned units; Create All (between Create and
+  Disband) makes new squads for everyone still unassigned, filled and named as Auto Rename would.
 - **Same-sex romance** (`SameSexRomance.cs`): the game only lets you propose to a companion of the other sex. A
   same-sex companion now gets the same proposal line under the same rules (80+ affection, no partner yet), and from
   there everything works as it does in vanilla: the romance lines at 90/120/150 affection, divorce, saving and the
@@ -196,6 +198,9 @@ AI assistants: see [`AGENTS.md`](AGENTS.md) for the full style and runtime rules
   stayed "under siege" for hours, because the ally's own map battle with the city was never closed. It's now
   settled as soon as you leave the battle: the ally's surviving troops move in as the garrison (no new ones are
   made), as the game would have done later.
+- **Auto Resolve** (`AutoResolve.cs`): the battle map (M) gets an Auto Resolve button while a fight is under way.
+  It runs the game's own auto-combat rounds with your character sitting out, as in "engage without you", then opens
+  the game's normal victory or loss result.
 - **Screens while resting** (`RestScreens.cs`): while you rest at an inn or work a job, the top-bar screens
   (inventory, party, companions, info, prisoners, quests, achievements, trade routes) open as usual; the hours keep
   passing and the rest panel comes back when you close them. Esc closes the screen without waking you.

@@ -49,6 +49,7 @@ namespace FreemanFixes
             RecruitSort.Teardown();
             SquadAll.Teardown();
             RestScreens.Teardown();
+            AutoResolve.Teardown();
             Logger.LogInfo("Freeman Slop Mod unloaded");
             if (liveLog != null)
             {

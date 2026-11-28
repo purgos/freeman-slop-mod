@@ -14,6 +14,10 @@ namespace FreemanFixes
     // mirrors RefreshLevelUpBTN's (a unit past its next level's exp and under Global.NPCGenMaxLevel, at
     // NPCGen.GetLevelUpCost, one level per click as in the game). Both pay squad by squad and stop when the coin runs
     // out (AddCoin).
+    // Group Up All runs Auto Group Up (AutoGandUpClick: fill the squad's empty slots from the unassigned units) on
+    // every squad with room. Create All, beside Create (ButtonNewSquad) and Disband in the row above the column,
+    // makes new squads (Army.NewSquad) and fills each the same way until nobody is unassigned, then names it as the
+    // game's Auto Rename does (UIParty.AutoReName).
     internal static class SquadAll
     {
         private const float Gap = 6f; // between a game button and its "All" copy
@@ -27,7 +31,10 @@ namespace FreemanFixes
         private static Text rewardLabel;
         private static Button levelAll;
         private static Text levelLabel;
+        private static Button groupAll;
+        private static Button createAll;
         private static bool busy;
+        private const int MaxNewSquads = 200; // safety stop for Create All
 
         // What we changed on the game's own objects, for Teardown.
         private static VerticalLayoutGroup column;
@@ -40,6 +47,7 @@ namespace FreemanFixes
         {
             internal RectTransform button;
             internal Vector2 size;
+            internal Vector2 position;
             internal Text text;
             internal Vector2 textSize;
             internal bool bestFit;
@@ -71,6 +79,104 @@ namespace FreemanFixes
             levelAll = Clone(ui.btnAllLevelUp, "Level Up All", out control);
             levelAll.onClick.AddListener(new UnityAction(control.LevelAll));
             levelLabel = levelAll.transform.GetChild(0).GetComponent<Text>();
+            groupAll = Clone(ui.btnAutoGandUp, "Group Up All", out control);
+            groupAll.onClick.AddListener(new UnityAction(control.GroupAll));
+            BuildCreateAll(ui);
+        }
+
+        // The Create button has no field on UIParty; it's the one wired (in the scene) to ButtonNewSquad.
+        private static Button FindCreate(UIParty ui)
+        {
+            foreach (Button b in ui.GetComponentsInChildren<Button>(true))
+            {
+                for (int i = 0; i < b.onClick.GetPersistentEventCount(); i++)
+                {
+                    if (b.onClick.GetPersistentMethodName(i) == "ButtonNewSquad")
+                    {
+                        return b;
+                    }
+                }
+            }
+            return null;
+        }
+
+        // Create | Create All | Disband: the row's two buttons give up a third each.
+        private static void BuildCreateAll(UIParty ui)
+        {
+            Button create = FindCreate(ui);
+            if (create == null || ui.btnDisband == null)
+            {
+                Plugin.Log.LogWarning("Squad all: no Create button found; Create All skipped");
+                return;
+            }
+            DepositPanelUi.DumpHierarchy(create.transform.parent, "Squads screen create row");
+            var a = (RectTransform)create.transform;
+            var b = (RectTransform)ui.btnDisband.transform;
+            if ((object)a.parent != (object)b.parent || a.parent.GetComponent<LayoutGroup>() != null)
+            {
+                Plugin.Log.LogWarning("Squad all: Create and Disband aren't free siblings; Create All skipped");
+                return;
+            }
+            float left = Mathf.Min(Left(a), Left(b));
+            float right = Mathf.Max(Left(a) + a.rect.width, Left(b) + b.rect.width);
+            float width = (right - left - 2f * Gap) / 3f;
+            Remember(create);
+            Remember(ui.btnDisband);
+            GameObject go = Object.Instantiate(create.gameObject, a.parent, false); // appended last
+            go.name = Prefix + "CreateAll";
+            go.SetActive(true);
+            createAll = go.GetComponent<Button>();
+            createAll.onClick = new Button.ButtonClickedEvent();
+            createAll.interactable = true;
+            foreach (Component c in go.GetComponentsInChildren<Component>(true))
+            {
+                if (c != null && c.GetType().Name == "LocalizationText")
+                {
+                    Object.DestroyImmediate(c);
+                }
+            }
+            Text t = go.GetComponentInChildren<Text>(true);
+            t.text = "Create All";
+            SquadAllControl control = go.AddComponent<SquadAllControl>(); // no Original: placed once, here
+            createAll.onClick.AddListener(new UnityAction(control.CreateAll));
+            bool createFirst = Left(a) <= Left(b);
+            Span(createFirst ? a : b, left, width);
+            Span((RectTransform)go.transform, left + width + Gap, width);
+            Span(createFirst ? b : a, left + 2f * (width + Gap), width);
+            FitLabel(create.GetComponentInChildren<Text>(true), width);
+            FitLabel(t, width);
+            FitLabel(ui.btnDisband.GetComponentInChildren<Text>(true), width);
+            Plugin.Log.LogInfo("Squad all: create row from " + left + " to " + right + ", thirds of " + width);
+        }
+
+        private static float Left(RectTransform rt)
+        {
+            return rt.localPosition.x + rt.rect.xMin;
+        }
+
+        private static void Span(RectTransform rt, float left, float width)
+        {
+            rt.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, width);
+            Vector3 p = rt.localPosition;
+            p.x += left - Left(rt);
+            rt.localPosition = p;
+        }
+
+        // For Teardown: the game button's size, position and label settings.
+        private static void Remember(Button button)
+        {
+            var rt = (RectTransform)button.transform;
+            Text text = button.GetComponentInChildren<Text>(true);
+            var h = new Halved();
+            h.button = rt;
+            h.size = rt.sizeDelta;
+            h.position = rt.anchoredPosition;
+            h.text = text;
+            h.textSize = ((RectTransform)text.transform).sizeDelta;
+            h.bestFit = text.resizeTextForBestFit;
+            h.minSize = text.resizeTextMinSize;
+            h.maxSize = text.resizeTextMaxSize;
+            halved.Add(h);
         }
 
         // The column (a VerticalLayoutGroup, "Squad Buttons") centres each button. A halved button would move to the
@@ -104,6 +210,7 @@ namespace FreemanFixes
             var h = new Halved();
             h.button = rt;
             h.size = rt.sizeDelta;
+            h.position = rt.anchoredPosition;
             h.text = text;
             h.textSize = ((RectTransform)text.transform).sizeDelta;
             h.bestFit = text.resizeTextForBestFit;
@@ -180,7 +287,7 @@ namespace FreemanFixes
             {
                 return;
             }
-            foreach (Button b in new Button[] { equipAll, supplyAll, rewardAll, levelAll })
+            foreach (Button b in new Button[] { equipAll, supplyAll, rewardAll, levelAll, groupAll })
             {
                 b.GetComponent<SquadAllControl>().Place();
                 b.gameObject.SetActive(b.GetComponent<SquadAllControl>().Original.gameObject.activeSelf);
@@ -212,6 +319,75 @@ namespace FreemanFixes
             levelAll.interactable = count > 0;
             levelLabel.color = count > 0 ? Color.white : levelAll.colors.disabledColor;
             levelLabel.text = count > 0 ? "Level Up All (-" + cost + ")" : "Level Up All";
+            int unassigned = Unassigned();
+            bool room = false;
+            foreach (Squad s in Squads())
+            {
+                room |= !s.isSquadFull();
+            }
+            SetEnabled(groupAll, unassigned > 0 && room);
+            if (createAll != null)
+            {
+                SetEnabled(createAll, unassigned > 0);
+            }
+        }
+
+        private static void SetEnabled(Button b, bool on)
+        {
+            b.interactable = on;
+            b.GetComponentInChildren<Text>(true).color = on ? Color.white : b.colors.disabledColor;
+        }
+
+        private static int Unassigned()
+        {
+            Army army = MapAgent.code != null ? MapAgent.code._Army : null;
+            int n = 0;
+            if (army != null)
+            {
+                foreach (Transform t in army.unassignedUnits.items)
+                {
+                    if (t != null)
+                    {
+                        n++;
+                    }
+                }
+            }
+            return n;
+        }
+
+        internal static void CreateAll()
+        {
+            UIParty ui = UIParty.code;
+            if (ui == null || busy || MapAgent.code == null)
+            {
+                return;
+            }
+            busy = true;
+            Squad selected = ui.selectedSquad;
+            int made = 0;
+            try
+            {
+                while (Unassigned() > 0 && made < MaxNewSquads)
+                {
+                    int before = Unassigned();
+                    Squad s = MapAgent.code._Army.NewSquad();
+                    made++;
+                    ui.selectedSquad = s;
+                    ui.AutoGandUpClick();
+                    ui.AutoReName(s);
+                    if (Unassigned() >= before)
+                    {
+                        break; // nobody moved in; don't keep making empty squads
+                    }
+                }
+            }
+            finally
+            {
+                ui.selectedSquad = selected;
+                busy = false;
+                ui.Refresh();
+            }
+            Plugin.Log.LogInfo("Squad all: created " + made + " squad(s)");
         }
 
         internal static void EquipAll()
@@ -234,6 +410,11 @@ namespace FreemanFixes
             ForEachSquad(3);
         }
 
+        internal static void GroupAll()
+        {
+            ForEachSquad(4);
+        }
+
         private static void ForEachSquad(int action)
         {
             UIParty ui = UIParty.code;
@@ -248,9 +429,14 @@ namespace FreemanFixes
             {
                 foreach (Squad s in Squads())
                 {
-                    if ((action == 2 && !CanReward(s)) || (action == 3 && LevelUpCost(s) <= 0))
+                    if ((action == 2 && !CanReward(s)) || (action == 3 && LevelUpCost(s) <= 0)
+                        || (action == 4 && s.isSquadFull()))
                     {
                         continue;
+                    }
+                    if (action == 4 && Unassigned() == 0)
+                    {
+                        break;
                     }
                     ui.selectedSquad = s;
                     if (action == 0)
@@ -260,6 +446,10 @@ namespace FreemanFixes
                     else if (action == 1)
                     {
                         ui.AutoSupply();
+                    }
+                    else if (action == 4)
+                    {
+                        ui.AutoGandUpClick();
                     }
                     else if (action == 3)
                     {
@@ -287,7 +477,7 @@ namespace FreemanFixes
                 busy = false;
                 ui.Refresh();
             }
-            Plugin.Log.LogInfo("Squad all: " + (action == 0 ? "equipped" : action == 1 ? "supplied" : action == 2 ? "rewarded" : "levelled up") + " "
+            Plugin.Log.LogInfo("Squad all: " + (action == 0 ? "equipped" : action == 1 ? "supplied" : action == 2 ? "rewarded" : action == 3 ? "levelled up" : "grouped up") + " "
                 + done + " squad(s)");
         }
 
@@ -338,7 +528,7 @@ namespace FreemanFixes
         // Hot reload: remove the buttons.
         internal static void Teardown()
         {
-            foreach (Button b in new Button[] { equipAll, supplyAll, rewardAll, levelAll })
+            foreach (Button b in new Button[] { equipAll, supplyAll, rewardAll, levelAll, groupAll, createAll })
             {
                 if (b != null)
                 {
@@ -351,11 +541,14 @@ namespace FreemanFixes
             rewardLabel = null;
             levelAll = null;
             levelLabel = null;
+            groupAll = null;
+            createAll = null;
             foreach (Halved h in halved)
             {
                 if (h.button != null)
                 {
                     h.button.sizeDelta = h.size;
+                    h.button.anchoredPosition = h.position;
                 }
                 if (h.text != null)
                 {
@@ -412,6 +605,16 @@ namespace FreemanFixes
         public void LevelAll()
         {
             SquadAll.LevelAll();
+        }
+
+        public void GroupAll()
+        {
+            SquadAll.GroupAll();
+        }
+
+        public void CreateAll()
+        {
+            SquadAll.CreateAll();
         }
     }
 
