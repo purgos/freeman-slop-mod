@@ -1,11 +1,11 @@
 {
   "$schema": "https://opencode.ai/config.json",
-  // Coding repo: the main agent writes code on the strong model; cheap Flash
+  // Coding repo: Flash is the main agent, deep-thinker (Kimi) handles hard problems; cheap Flash
   // subagents (.opencode/agent/scout.md, runner.md) do searching and builds.
-  "model": "moonshotai/kimi-k3.1-pro",
-  "small_model": "deepseek/deepseek-v4-flash",
+  "default_agent": "dispatcher",
+  "model": "ollama-cloud/deepseek-v4.1-flash",
+  "small_model": "ollama-cloud/deepseek-v4.1-flash",
   "agent": {
-    "deep-thinker": { "disable": true },
-    "explore": { "model": "deepseek/deepseek-v4-flash" }
+    "explore": { "model": "ollama-cloud/deepseek-v4.1-flash" }
   }
 }
